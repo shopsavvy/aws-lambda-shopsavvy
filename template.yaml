@@ -1,0 +1,81 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: ShopSavvy product search and price monitoring Lambda functions
+
+Globals:
+  Function:
+    Timeout: 30
+    Runtime: nodejs20.x
+    MemorySize: 256
+    Environment:
+      Variables:
+        SHOPSAVVY_API_KEY: !Ref ShopSavvyApiKey
+
+Parameters:
+  ShopSavvyApiKey:
+    Type: String
+    Description: Your ShopSavvy API key (get one at shopsavvy.com/data)
+    NoEcho: true
+  MonitorProducts:
+    Type: String
+    Default: ""
+    Description: Comma-separated product identifiers to monitor
+
+Resources:
+  ProductAPIFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/
+      Handler: handler.apiHandler
+      Events:
+        SearchProducts:
+          Type: HttpApi
+          Properties:
+            Path: /search
+            Method: get
+        GetPrice:
+          Type: HttpApi
+          Properties:
+            Path: /price/{id}
+            Method: get
+        GetDeals:
+          Type: HttpApi
+          Properties:
+            Path: /deals
+            Method: get
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        EntryPoints:
+          - src/handler.ts
+
+  PriceMonitorFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: dist/
+      Handler: handler.monitorHandler
+      Timeout: 120
+      Environment:
+        Variables:
+          MONITOR_PRODUCTS: !Ref MonitorProducts
+      Events:
+        ScheduledCheck:
+          Type: Schedule
+          Properties:
+            Schedule: rate(6 hours)
+            Description: Check prices for monitored products
+            Enabled: true
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        Minify: true
+        Target: es2022
+        EntryPoints:
+          - src/handler.ts
+
+Outputs:
+  ApiUrl:
+    Description: API Gateway endpoint URL
+    Value: !Sub "https://${ServerlessHttpApi}.execute-api.${AWS::Region}.amazonaws.com"
